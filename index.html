@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#fafaf7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>RUNTRACK</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@400;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#fafaf7;--surface:#fff;--surface-2:#f4f4ee;--line:#e5e5e0;--line-s:#d4d4cf;
+  --text:#0a0a0a;--dim:#6b6b66;--soft:#94948f;
+  --g:#16a34a;--gd:#15803d;--gs:#dcfce7;
+  --amber:#f59e0b;--amber-s:#fefce8;--amber-b:#fde68a;
+  --red:#dc2626;--warn:#ea580c;
+  --st: env(safe-area-inset-top,0px);--sb: env(safe-area-inset-bottom,0px);
+  --sh:0 1px 3px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+  --shm:0 4px 12px rgba(0,0,0,.08),0 2px 4px rgba(0,0,0,.04);
+  --shl:0 8px 24px rgba(0,0,0,.10);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior:none}
+.app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+.tab-content{flex:1;display:none;overflow-y:auto;position:relative;-webkit-overflow-scrolling:touch}
+.tab-content.active{display:block}
+.tab-bar{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border-top:1px solid var(--line);padding-bottom:var(--sb);flex-shrink:0;box-shadow:0 -1px 3px rgba(0,0,0,.04)}
+.tab-btn{background:none;border:none;color:var(--soft);padding:12px 8px 10px;font-family:inherit;font-size:10px;font-weight:600;letter-spacing:.15em;text-transform:uppercase;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;transition:color .15s}
+.tab-btn.active{color:var(--g)} .tab-btn svg{width:22px;height:22px}
+#tab-run{display:none;flex-direction:column} #tab-run.active{display:flex}
+
+/* Stats panel */
+.run-stats-panel{background:var(--surface);border-bottom:1px solid var(--line);padding:calc(var(--st) + 12px) 12px 10px;flex-shrink:0;box-shadow:var(--sh);z-index:5}
+.brand-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding:0 4px}
+.brand{font-family:'Bebas Neue',sans-serif;font-size:19px;letter-spacing:.2em;color:var(--text);display:flex;align-items:center;gap:8px}
+.brand-dot{width:8px;height:8px;border-radius:50%;background:var(--g);box-shadow:0 0 0 4px var(--gs)}
+.run-status{display:flex;gap:6px;align-items:center;font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
+.run-status .dot{width:6px;height:6px;border-radius:50%;background:var(--soft)}
+.run-status.live{color:var(--g)} .run-status.live .dot{background:var(--g);animation:pulse 1.5s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(1.3)}}
+.stats-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:6px}
+.stat{background:var(--surface-2);border-radius:8px;padding:8px 10px}
+.stat-label{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--soft);margin-bottom:2px;font-weight:600}
+.stat-value{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:20px;color:var(--text);line-height:1.05;font-variant-numeric:tabular-nums}
+.stat-value.sm{font-size:16px} .stat-value.xs{font-size:13px}
+.stat-unit{font-size:11px;color:var(--soft);font-weight:500;margin-left:2px}
+.stat.primary{background:var(--text)} .stat.primary .stat-label{color:rgba(255,255,255,.6)} .stat.primary .stat-value{color:#fff}
+
+/* Surface bar */
+.surface-bar-wrap{margin-top:6px;padding:8px 10px;background:var(--surface-2);border-radius:8px}
+.surface-bar-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.surface-bar-label{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--soft);font-weight:600}
+.surface-current{font-size:11px;font-weight:700;color:var(--text);letter-spacing:.04em}
+.surface-bar{height:6px;background:#e5e5e0;border-radius:3px;overflow:hidden;display:flex;margin-bottom:8px}
+.surface-segment{height:100%;transition:width .5s}
+.surface-legend{display:flex;flex-wrap:wrap;gap:8px;font-size:10px;font-weight:500}
+.surface-legend span{display:flex;align-items:center;gap:4px;color:var(--dim)}
+.surface-legend i{width:8px;height:8px;border-radius:2px;display:inline-block}
+
+/* Ghost stat row */
+.ghost-stat-row{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:var(--amber-s);border:1px solid var(--amber-b);border-radius:8px;margin-top:6px}
+.ghost-info{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#92400e}
+.ghost-delta-val{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:17px;font-variant-numeric:tabular-nums}
+.ghost-dist-val{font-family:'JetBrains Mono',monospace;font-size:12px;color:#92400e;font-variant-numeric:tabular-nums}
+
+/* Map */
+.map-wrap{flex:1;position:relative;min-height:0}
+#map{position:absolute;inset:0;z-index:1}
+.map-controls{position:absolute;bottom:16px;right:12px;z-index:10;display:flex;flex-direction:column;gap:8px}
+.map-btn{width:42px;height:42px;border-radius:50%;background:var(--surface);border:1px solid var(--line);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:var(--shm)}
+.map-btn:active{transform:scale(.95)} .map-btn svg{width:20px;height:20px}
+.wake-warning{position:absolute;bottom:80px;left:12px;right:12px;background:rgba(234,88,12,.95);color:#fff;padding:10px 14px;border-radius:8px;font-size:11px;text-align:center;z-index:10;display:none;font-weight:500}
+.wake-warning.show{display:block}
+
+/* Run actions */
+.run-actions{background:var(--surface);border-top:1px solid var(--line);padding:10px 16px calc(var(--sb) + 10px);flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:8px}
+.ghost-btn{display:flex;align-items:center;gap:6px;background:none;border:1px dashed var(--line-s);color:var(--dim);padding:7px 18px;border-radius:999px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;letter-spacing:.06em;transition:all .15s}
+.ghost-btn.loaded{border-color:var(--amber);color:#92400e;background:var(--amber-s)}
+.run-btns{display:flex;justify-content:center;gap:12px;width:100%}
+.btn-control{background:var(--g);color:#fff;border:none;border-radius:999px;padding:15px 48px;font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:.18em;cursor:pointer;box-shadow:0 6px 20px rgba(22,163,74,.35);transition:transform .1s}
+.btn-control:active{transform:scale(.97)}
+.btn-control.danger{background:var(--red);box-shadow:0 6px 20px rgba(220,38,38,.35)}
+
+/* Ghost sheet */
+.ghost-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:49;display:none}
+.ghost-backdrop.show{display:block}
+.ghost-sheet{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-radius:16px 16px 0 0;z-index:50;transform:translateY(100%);transition:transform .3s cubic-bezier(.4,0,.2,1);max-height:75vh;overflow-y:auto;box-shadow:0 -4px 24px rgba(0,0,0,.12)}
+.ghost-sheet.open{transform:translateY(0)}
+.ghost-sheet-inner{padding:0 16px calc(var(--sb) + 16px)}
+.ghost-handle{width:36px;height:4px;background:var(--line-s);border-radius:2px;margin:12px auto 16px}
+.ghost-sheet-title{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:.1em;margin-bottom:6px;color:var(--text)}
+.ghost-sheet-sub{font-size:12px;color:var(--soft);margin-bottom:16px;line-height:1.5}
+.ghost-run-item{display:flex;align-items:center;gap:12px;padding:12px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer;transition:all .15s}
+.ghost-run-item:active{transform:scale(.99)}
+.ghost-run-item.active-ghost{border-color:var(--amber);background:var(--amber-s)}
+.ghost-run-meta{flex:1}
+.ghost-run-date{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--gd);margin-bottom:5px}
+.ghost-run-stats{display:flex;gap:12px}
+.ghost-run-stat{font-size:11px;color:var(--dim);font-weight:600}
+.ghost-run-stat span{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--text)}
+.ghost-select-btn{background:var(--amber);color:#fff;border:none;border-radius:6px;padding:8px 14px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}
+.ghost-select-btn.active-g{background:#6b7280;color:#fff}
+.ghost-clear-btn{width:100%;background:none;border:1px solid var(--line-s);color:var(--dim);padding:11px;border-radius:10px;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;margin-bottom:8px}
+
+/* Page header */
+.page-header{padding:calc(var(--st) + 24px) 20px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.page-title{font-family:'Bebas Neue',sans-serif;font-size:36px;letter-spacing:.06em;line-height:1}
+.page-sub{font-size:11px;color:var(--soft);margin-top:6px;letter-spacing:.08em;text-transform:uppercase;font-weight:600}
+.history-list{padding:12px 14px 90px}
+
+/* Cards */
+.run-card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:10px;cursor:pointer;transition:all .15s;box-shadow:var(--sh)}
+.run-card:active{transform:scale(.99)} .run-card.selected{border-color:var(--g);box-shadow:0 0 0 2px var(--gs)}
+.run-card-date{font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:var(--gd);margin-bottom:10px;font-weight:700}
+.run-card-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.run-card-stats .stat{text-align:center;padding:8px 4px}
+.empty-state{text-align:center;padding:80px 20px;color:var(--soft)}
+.empty-state .ico{font-size:48px;margin-bottom:14px}
+.empty-state small{display:block;margin-top:8px;opacity:.8;font-size:12px}
+
+/* Analysis */
+.analysis-content{padding:16px 14px 100px}
+.summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.summary-card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 14px;box-shadow:var(--sh)}
+.summary-value{font-family:'Bebas Neue',sans-serif;font-size:38px;line-height:1;color:var(--gd);letter-spacing:.02em}
+.summary-label{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--soft);margin-top:6px;font-weight:600}
+.section-title{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:.12em;margin:28px 0 12px}
+.section-sub{font-size:12px;color:var(--dim);margin:-6px 0 14px;line-height:1.5}
+.chart{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px;box-shadow:var(--sh)}
+.chart svg{width:100%;height:160px;display:block}
+
+/* Streak banner */
+.streak-banner{background:linear-gradient(135deg,var(--gs),#bbf7d0);border:1px solid #86efac;border-radius:10px;padding:14px 16px;display:flex;align-items:center;gap:14px;margin-bottom:14px;box-shadow:var(--sh)}
+.streak-num{font-family:'Bebas Neue',sans-serif;font-size:56px;color:var(--gd);line-height:1}
+.streak-text h4{font-size:14px;font-weight:700;color:var(--gd)}
+.streak-text p{font-size:11px;color:#15803d;margin-top:3px;line-height:1.4}
+
+/* Personal records */
+.pr-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+.pr-card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 6px;text-align:center;box-shadow:var(--sh)}
+.pr-icon{font-size:20px;margin-bottom:6px}
+.pr-value{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;color:var(--gd);font-variant-numeric:tabular-nums;line-height:1.2;margin-bottom:4px}
+.pr-label{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--soft);font-weight:600}
+
+/* Metrics grid */
+.metrics-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.metric-card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 8px;box-shadow:var(--sh);text-align:center}
+.metric-value{font-family:'Bebas Neue',sans-serif;font-size:28px;color:var(--text);line-height:1;margin-bottom:2px}
+.metric-unit{font-size:11px;color:var(--soft);font-weight:500}
+.metric-label{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);margin-top:4px;font-weight:600}
+
+/* Settings card */
+.settings-card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;box-shadow:var(--sh);margin-bottom:14px}
+.settings-row{display:flex;align-items:center;justify-content:space-between;padding:6px 0}
+.settings-label{font-size:13px;font-weight:600;color:var(--text)}
+.settings-sub{font-size:11px;color:var(--soft);margin-top:2px}
+.settings-input{width:80px;padding:7px 10px;border:1px solid var(--line-s);border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:700;text-align:center;background:var(--surface-2);color:var(--text)}
+
+/* Compare */
+.compare-result{background:var(--surface);border:2px solid var(--g);border-radius:10px;padding:16px;margin-top:12px;box-shadow:var(--shm)}
+.compare-row{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.compare-row:last-of-type{border-bottom:none}
+.compare-label{font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:var(--soft);text-align:center;font-weight:600}
+.compare-val{font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;color:var(--text)}
+.compare-val.win{color:var(--g)} .compare-val.loss{color:var(--soft)}
+
+/* Modal */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);z-index:100;display:none;align-items:center;justify-content:center;padding:16px}
+.modal-bg.show{display:flex}
+.modal{background:var(--surface);border-radius:12px;padding:20px;max-width:420px;width:100%;max-height:88vh;overflow-y:auto;box-shadow:var(--shl)}
+.modal h3{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:.1em;margin-bottom:14px;color:var(--gd)}
+.modal-detail-map{width:100%;height:200px;border-radius:8px;margin-bottom:14px;background:var(--surface-2);border:1px solid var(--line)}
+.detail-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:14px}
+.detail-stat{background:var(--surface-2);border-radius:8px;padding:10px 12px}
+.detail-surface-section{margin-bottom:14px}
+
+/* Notification */
+.notification{position:fixed;top:calc(var(--st) + 16px);left:50%;transform:translateX(-50%) translateY(-120px);background:var(--text);color:var(--surface);padding:11px 22px;border-radius:999px;z-index:200;font-size:13px;font-weight:500;transition:transform .3s cubic-bezier(.2,.8,.2,1);box-shadow:var(--shl);max-width:90vw;text-align:center}
+.notification.show{transform:translateX(-50%) translateY(0)}
+
+/* Buttons */
+.btn-small{background:var(--surface);border:1px solid var(--line);color:var(--text);padding:9px 14px;border-radius:8px;font-family:inherit;font-size:11px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;font-weight:600}
+.btn-small.primary{background:var(--g);border-color:var(--g);color:#fff}
+.btn-small.danger{border-color:var(--red);color:var(--red)}
+
+/* Resume */
+.resume-prompt{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:300;display:none;align-items:center;justify-content:center;padding:20px}
+.resume-prompt.show{display:flex}
+.resume-prompt .modal{text-align:center}
+.resume-prompt .modal h3{color:var(--warn)}
+.resume-prompt p{color:var(--dim);margin-bottom:16px;line-height:1.5}
+.resume-actions{display:flex;gap:8px;justify-content:center}
+
+/* Map overrides */
+.leaflet-container{background:var(--surface-2)!important}
+.leaflet-control-attribution{background:rgba(255,255,255,.85)!important;font-size:9px!important;padding:1px 5px!important}
+.leaflet-control-zoom{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- RUN TAB -->
+  <div class="tab-content active" id="tab-run">
+    <div class="run-stats-panel">
+      <div class="brand-row">
+        <div class="brand"><span class="brand-dot"></span>RUNTRACK</div>
+        <div class="run-status" id="run-status"><span class="dot"></span><span id="run-status-text">Listo</span></div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat primary"><div class="stat-label">Tiempo</div><div class="stat-value" id="stat-time">00:00</div></div>
+        <div class="stat"><div class="stat-label">KM</div><div class="stat-value" id="stat-km">0.00</div></div>
+        <div class="stat"><div class="stat-label">Pasos</div><div class="stat-value sm" id="stat-steps">0</div></div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat"><div class="stat-label">D+ Subida</div><div class="stat-value sm" id="stat-eup">0<span class="stat-unit">m</span></div></div>
+        <div class="stat"><div class="stat-label">D− Bajada</div><div class="stat-value sm" id="stat-edown">0<span class="stat-unit">m</span></div></div>
+        <div class="stat"><div class="stat-label">Altitud</div><div class="stat-value sm" id="stat-alt">—<span class="stat-unit">m</span></div></div>
+      </div>
+      <div class="surface-bar-wrap">
+        <div class="surface-bar-header"><span class="surface-bar-label">Superficie</span><span class="surface-current" id="surface-current">Detectando…</span></div>
+        <div class="surface-bar" id="surface-bar"></div>
+        <div class="surface-legend" id="surface-legend"><span style="color:var(--soft)">Inicia carrera para detectar</span></div>
+      </div>
+      <div class="ghost-stat-row" id="ghost-stat-row" style="display:none">
+        <div class="ghost-info">👻 <span id="ghost-row-name">Fantasma</span></div>
+        <div class="ghost-delta-val" id="ghost-delta">—</div>
+        <div class="ghost-dist-val" id="ghost-km">0.00 km</div>
+      </div>
+    </div>
+    <div class="map-wrap">
+      <div id="map"></div>
+      <div class="map-controls">
+        <button class="map-btn" id="btn-recenter" title="Centrar">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>
+        </button>
+      </div>
+      <div class="wake-warning" id="wake-warning">⚠️ No se pudo bloquear pantalla — mantén la app abierta</div>
+    </div>
+    <div class="run-actions">
+      <button class="ghost-btn" id="btn-ghost">👻 Cargar ruta fantasma</button>
+      <div class="run-btns">
+        <button class="btn-control" id="btn-start">Iniciar</button>
+        <button class="btn-control danger" id="btn-stop" style="display:none">Detener</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HISTORY TAB -->
+  <div class="tab-content" id="tab-history">
+    <div class="page-header">
+      <h1 class="page-title">HISTORIAL</h1>
+      <div class="page-sub" id="history-sub">Cargando...</div>
+    </div>
+    <div class="history-list" id="history-list"></div>
+  </div>
+
+  <!-- ANALYSIS TAB -->
+  <div class="tab-content" id="tab-analysis">
+    <div class="page-header">
+      <h1 class="page-title">ANÁLISIS</h1>
+      <div class="page-sub">Tu progreso completo</div>
+    </div>
+    <div class="analysis-content" id="analysis-content"></div>
+  </div>
+
+  <nav class="tab-bar">
+    <button class="tab-btn active" data-tab="run">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3C14.8 12 16.8 13 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7"/></svg>
+      Correr
+    </button>
+    <button class="tab-btn" data-tab="history">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
+      Historial
+    </button>
+    <button class="tab-btn" data-tab="analysis">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.5 18.5l6-6.5 4 4L22 6.92 20.59 5.5l-7.09 7.09-4-4L2 16.5z"/></svg>
+      Análisis
+    </button>
+  </nav>
+  <div class="notification" id="notification"></div>
+</div>
+
+<div class="modal-bg" id="modal-bg"><div class="modal" id="modal-content"></div></div>
+
+<div class="resume-prompt" id="resume-prompt">
+  <div class="modal">
+    <h3>Carrera sin terminar</h3>
+    <p id="resume-text">Detectamos una carrera previa sin guardar.</p>
+    <div class="resume-actions">
+      <button class="btn-small danger" id="btn-discard">Descartar</button>
+      <button class="btn-small primary" id="btn-resume">Recuperar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ghost Sheet -->
+<div class="ghost-backdrop" id="ghost-backdrop"></div>
+<div class="ghost-sheet" id="ghost-sheet">
+  <div class="ghost-sheet-inner">
+    <div class="ghost-handle"></div>
+    <div class="ghost-sheet-title">👻 Ruta Fantasma</div>
+    <p class="ghost-sheet-sub">Selecciona una carrera anterior y compite contra tu yo del pasado. El fantasma correrá al ritmo original.</p>
+    <div id="ghost-list"></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+
+  window.storage = {
+    get:    async (key) => { const v = localStorage.getItem(key); return v !== null ? {key, value: v} : null; },
+    set:    async (key, value) => { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); return {key, value}; },
+    delete: async (key) => { localStorage.removeItem(key); return {key, deleted: true}; },
+    list:   async (prefix) => { const keys = Object.keys(localStorage).filter(k => !prefix || k.startsWith(prefix)); return {keys}; }
+  };
+
+// ═══════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════
+const state = {
+  activeRun: null, watchId: null, motionListener: null,
+  timerInterval: null, saveInterval: null,
+  runs: [], selectedTab: 'run',
+  map: null, pathLine: null, marker: null,
+  detailMap: null, detailMapId: 0,
+  followMode: true, wakeLock: null,
+  lastSurfaceQuery: 0, lastSurfaceLatLon: null,
+  userWeight: 70
+};
+
+const ghost = {
+  run: null, cumDist: null, marker: null, pathLine: null
+};
+
+const SK = 'runtrack-runs-v3';
+const AK = 'runtrack-active-v3';
+const SCK = 'runtrack-surface-cache-v3';
+const WK = 'runtrack-weight-v3';
+const surfaceCache = new Map();
+
+const SURF = {
+  asfalto:    { label:'Asfalto',     color:'#374151' },
+  adoquin:    { label:'Adoquín',     color:'#475569' },
+  grava:      { label:'Grava',       color:'#a16207' },
+  tierra:     { label:'Tierra',      color:'#92400e' },
+  hierba:     { label:'Hierba',      color:'#65a30d' },
+  arena:      { label:'Arena',       color:'#eab308' },
+  madera:     { label:'Madera',      color:'#78350f' },
+  otra:       { label:'Otra',        color:'#2563eb' },
+  desconocido:{ label:'Desconocida', color:'#9ca3af' }
+};
+
+// ═══════════════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════════════
+function haversine(a,b,c,d){
+  const R=6371000,r=x=>x*Math.PI/180,f1=r(a),f2=r(c),df=r(c-a),dl=r(d-b);
+  const q=Math.sin(df/2)**2+Math.cos(f1)*Math.cos(f2)*Math.sin(dl/2)**2;
+  return R*2*Math.atan2(Math.sqrt(q),Math.sqrt(1-q));
+}
+
+function fmtTime(ms){
+  const s=Math.max(0,Math.floor(ms/1000)),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;
+  if(h>0) return `${h}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+  return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+}
+
+function fmtPace(ms,km){
+  if(km<0.01) return '--:--';
+  const p=ms/1000/km;
+  if(!isFinite(p)||p>3600) return '--:--';
+  return `${Math.floor(p/60)}:${String(Math.floor(p%60)).padStart(2,'0')}`;
+}
+
+function fmtDate(ts){
+  const d=new Date(ts);
+  const dy=['DOM','LUN','MAR','MIÉ','JUE','VIE','SÁB'];
+  const mo=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+  return `${dy[d.getDay()]} ${d.getDate()} ${mo[d.getMonth()]} · ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+
+function showNotif(msg,ms=2800){
+  const n=document.getElementById('notification');
+  n.textContent=msg; n.classList.add('show');
+  clearTimeout(showNotif._t);
+  showNotif._t=setTimeout(()=>n.classList.remove('show'),ms);
+}
+
+function getISOWeek(d){
+  const dt=new Date(d); dt.setHours(0,0,0,0);
+  dt.setDate(dt.getDate()+4-(dt.getDay()||7));
+  const ys=new Date(dt.getFullYear(),0,1);
+  return Math.ceil((((dt-ys)/86400000)+1)/7);
+}
+
+function getDayKey(ts){
+  const d=new Date(ts); d.setHours(0,0,0,0); return d.getTime();
+}
+
+function getCurrentStreak(){
+  if(!state.runs.length) return 0;
+  const days=new Set(state.runs.map(r=>getDayKey(r.startTime)));
+  const today=getDayKey(Date.now());
+  const yesterday=today-86400000;
+  const start=days.has(today)?today:days.has(yesterday)?yesterday:null;
+  if(!start) return 0;
+  let streak=0,cur=start;
+  while(days.has(cur)){ streak++; cur-=86400000; }
+  return streak;
+}
+
+function getLast8Weeks(){
+  const weeks=[];
+  const now=new Date(); now.setHours(0,0,0,0);
+  for(let i=7;i>=0;i--){
+    const d=new Date(now); d.setDate(now.getDate()-i*7);
+    const day=d.getDay()||7;
+    const mon=new Date(d); mon.setDate(d.getDate()-(day-1));
+    const key=`${mon.getFullYear()}-W${String(getISOWeek(mon)).padStart(2,'0')}`;
+    const label=`${String(mon.getDate()).padStart(2,'0')}/${String(mon.getMonth()+1).padStart(2,'0')}`;
+    weeks.push({key,label,km:0,runs:0,isCur:i===0});
+  }
+  state.runs.forEach(r=>{
+    const d=new Date(r.startTime),day=d.getDay()||7;
+    const mon=new Date(d); mon.setHours(0,0,0,0); mon.setDate(d.getDate()-(day-1));
+    const key=`${mon.getFullYear()}-W${String(getISOWeek(mon)).padStart(2,'0')}`;
+    const w=weeks.find(x=>x.key===key);
+    if(w){w.km+=r.distance/1000;w.runs++;}
+  });
+  return weeks;
+}
+
+// ═══════════════════════════════════════════════════════
+// STORAGE
+// ═══════════════════════════════════════════════════════
+async function loadRuns(){
+  try{ const r=await window.storage.get(SK); state.runs=r?JSON.parse(r.value):[]; }
+  catch(e){ state.runs=[]; }
+}
+async function saveRuns(){
+  try{ await window.storage.set(SK,JSON.stringify(state.runs)); }
+  catch(e){ showNotif('Error al guardar'); }
+}
+async function saveActive(){
+  if(!state.activeRun) return;
+  try{ await window.storage.set(AK,JSON.stringify({...state.activeRun,_savedAt:Date.now()})); }
+  catch(e){}
+}
+async function clearActive(){ try{ await window.storage.delete(AK); }catch(e){} }
+async function loadActive(){
+  try{ const r=await window.storage.get(AK); return r?JSON.parse(r.value):null; }
+  catch(e){ return null; }
+}
+async function loadSurfaceCache(){
+  try{
+    const r=await window.storage.get(SCK);
+    if(r){ const o=JSON.parse(r.value); Object.entries(o).forEach(([k,v])=>surfaceCache.set(k,v)); }
+  }catch(e){}
+}
+async function saveSurfaceCache(){
+  try{
+    if(!surfaceCache.size) return;
+    const o={}; let n=0;
+    for(const [k,v] of surfaceCache){ o[k]=v; if(++n>=500) break; }
+    await window.storage.set(SCK,JSON.stringify(o));
+  }catch(e){}
+}
+async function loadWeight(){
+  try{ const r=await window.storage.get(WK); if(r) state.userWeight=parseFloat(r.value)||70; }
+  catch(e){}
+}
+async function saveWeight(w){
+  try{ await window.storage.set(WK,String(w)); }catch(e){}
+}
+
+// ═══════════════════════════════════════════════════════
+// SURFACE DETECTION
+// ═══════════════════════════════════════════════════════
+function classifySurface(tags){
+  if(!tags) return 'desconocido';
+  const s=(tags.surface||'').toLowerCase();
+  if(s){
+    if(['asphalt','paved','concrete','concrete:lanes','concrete:plates','metal','bitumen','tartan'].includes(s)) return 'asfalto';
+    if(['paving_stones','sett','cobblestone','unhewn_cobblestone'].includes(s)) return 'adoquin';
+    if(['gravel','fine_gravel','pebblestone','compacted'].includes(s)) return 'grava';
+    if(['dirt','earth','ground','mud','unpaved','clay'].includes(s)) return 'tierra';
+    if(['grass','grass_paver'].includes(s)) return 'hierba';
+    if(['sand','salt'].includes(s)) return 'arena';
+    if(['wood','woodchips','rubber'].includes(s)) return 'madera';
+    return 'otra';
+  }
+  const hw=(tags.highway||'').toLowerCase();
+  if(['motorway','trunk','primary','secondary','tertiary','residential','service','unclassified','road','living_street','motorway_link','primary_link','secondary_link','tertiary_link'].includes(hw)) return 'asfalto';
+  if(hw==='track'){ const tt=(tags.tracktype||'').toLowerCase(); return(tt==='grade1'||tt==='grade2')?'grava':'tierra'; }
+  if(['path','footway','cycleway','pedestrian','bridleway','steps'].includes(hw)) return 'tierra';
+  return 'desconocido';
+}
+
+async function querySurface(lat,lon){
+  const key=`${lat.toFixed(4)},${lon.toFixed(4)}`;
+  if(surfaceCache.has(key)) return surfaceCache.get(key);
+  try{
+    const q=`[out:json][timeout:8];way(around:25,${lat},${lon})[highway];out tags 1;`;
+    const ctrl=new AbortController();
+    const t=setTimeout(()=>ctrl.abort(),8000);
+    const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q),{signal:ctrl.signal});
+    clearTimeout(t);
+    if(!res.ok) throw new Error('overpass');
+    const data=await res.json();
+    const surf=data.elements?.length?classifySurface(data.elements[0].tags):'desconocido';
+    surfaceCache.set(key,surf);
+    if(surfaceCache.size%10===0) saveSurfaceCache();
+    return surf;
+  }catch(e){ return 'desconocido'; }
+}
+
+async function maybeUpdateSurface(lat,lon){
+  const now=Date.now(), last=state.lastSurfaceLatLon;
+  const moved=last?haversine(last[0],last[1],lat,lon):Infinity;
+  if(now-state.lastSurfaceQuery<25000&&moved<40) return;
+  state.lastSurfaceQuery=now; state.lastSurfaceLatLon=[lat,lon];
+  const surf=await querySurface(lat,lon);
+  if(state.activeRun){
+    const el=now-(state.activeRun.lastSurfaceTs||now);
+    if(state.activeRun.curSurface)
+      state.activeRun.surfaceTimes[state.activeRun.curSurface]=(state.activeRun.surfaceTimes[state.activeRun.curSurface]||0)+el;
+    state.activeRun.curSurface=surf;
+    state.activeRun.lastSurfaceTs=now;
+    renderSurfaceUI();
+  }
+}
+
+function flushSurfaceTime(){
+  if(!state.activeRun||!state.activeRun.curSurface) return;
+  const now=Date.now(), el=now-(state.activeRun.lastSurfaceTs||now);
+  state.activeRun.surfaceTimes[state.activeRun.curSurface]=(state.activeRun.surfaceTimes[state.activeRun.curSurface]||0)+el;
+  state.activeRun.lastSurfaceTs=now;
+}
+
+function renderSurfaceUI(){
+  const r=state.activeRun;
+  const cur=document.getElementById('surface-current');
+  const bar=document.getElementById('surface-bar');
+  const leg=document.getElementById('surface-legend');
+  if(!r){ cur.textContent='Detectando…'; cur.style.color=''; bar.innerHTML=''; leg.innerHTML='<span style="color:var(--soft)">Inicia carrera para detectar</span>'; return; }
+  const ck=r.curSurface||'desconocido';
+  cur.textContent=SURF[ck].label.toUpperCase(); cur.style.color=SURF[ck].color;
+  const times={...r.surfaceTimes};
+  if(r.curSurface){ const ex=Date.now()-(r.lastSurfaceTs||Date.now()); times[r.curSurface]=(times[r.curSurface]||0)+ex; }
+  const total=Object.values(times).reduce((a,b)=>a+b,0);
+  if(!total){ bar.innerHTML=''; leg.innerHTML='<span style="color:var(--soft)">Detectando…</span>'; return; }
+  const entries=Object.entries(times).filter(([_,v])=>v>0).sort((a,b)=>b[1]-a[1]);
+  bar.innerHTML=entries.map(([k,v])=>`<div class="surface-segment" style="width:${(v/total*100).toFixed(1)}%;background:${SURF[k].color}"></div>`).join('');
+  leg.innerHTML=entries.map(([k,v])=>`<span><i style="background:${SURF[k].color}"></i>${SURF[k].label} ${Math.round(v/total*100)}%</span>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+// MAP
+// ═══════════════════════════════════════════════════════
+function initMap(){
+  if(state.map) return;
+  state.map=L.map('map',{zoomControl:false,attributionControl:true}).setView([40.4168,-3.7038],13);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    {attribution:'© OSM © CARTO',maxZoom:19,subdomains:'abcd'}).addTo(state.map);
+  state.map.on('dragstart',()=>{state.followMode=false;});
+}
+
+function updateMarker(lat,lon){
+  const ll=[lat,lon];
+  if(!state.marker) state.marker=L.circleMarker(ll,{radius:9,fillColor:'#16a34a',fillOpacity:1,color:'#fff',weight:3}).addTo(state.map);
+  else state.marker.setLatLng(ll);
+}
+
+// ═══════════════════════════════════════════════════════
+// GHOST MODE
+// ═══════════════════════════════════════════════════════
+function prepareGhost(run){
+  if(!run||!run.path||run.path.length<2||run.duration<=0) return false;
+  const path=run.path, cd=[0];
+  for(let i=1;i<path.length;i++) cd.push(cd[i-1]+haversine(path[i-1][0],path[i-1][1],path[i][0],path[i][1]));
+  ghost.run=run; ghost.cumDist=cd; return true;
+}
+
+function getGhostPos(elapsedMs){
+  const {run,cumDist}=ghost;
+  if(!run||!cumDist||cumDist.length<2) return null;
+  const frac=Math.min(1,elapsedMs/run.duration);
+  const target=frac*run.distance;
+  if(target<=0) return run.path[0];
+  if(target>=run.distance) return run.path[run.path.length-1];
+  for(let i=1;i<cumDist.length;i++){
+    if(cumDist[i]>=target){
+      const t=(target-cumDist[i-1])/(cumDist[i]-cumDist[i-1]);
+      return [run.path[i-1][0]+t*(run.path[i][0]-run.path[i-1][0]),
+              run.path[i-1][1]+t*(run.path[i][1]-run.path[i-1][1])];
+    }
+  }
+  return run.path[run.path.length-1];
+}
+
+function updateGhostOnMap(elapsedMs){
+  if(!ghost.run) return;
+  const pos=getGhostPos(elapsedMs);
+  if(!pos) return;
+  if(!ghost.marker){
+    ghost.marker=L.circleMarker(pos,{radius:9,fillColor:'#f59e0b',fillOpacity:.85,color:'#fff',weight:3}).addTo(state.map)
+      .bindTooltip('👻',{permanent:true,className:'ghost-tip',offset:[12,-10]});
+  } else ghost.marker.setLatLng(pos);
+}
+
+function renderGhostDelta(elapsedMs){
+  if(!ghost.run||!state.activeRun){
+    document.getElementById('ghost-stat-row').style.display='none'; return;
+  }
+  document.getElementById('ghost-stat-row').style.display='flex';
+  const myDist=state.activeRun.distance;
+  const ghostDist=Math.min(ghost.run.distance,(elapsedMs/ghost.run.duration)*ghost.run.distance);
+  const deltaDist=myDist-ghostDist;
+  const paceMs=ghost.run.duration/ghost.run.distance;
+  const deltaMs=deltaDist*paceMs;
+  const abs=Math.abs(Math.round(deltaMs/1000));
+  const min=Math.floor(abs/60), sec=abs%60;
+  const str=`${min>0?min+':':''}${String(sec).padStart(2,'0')}s`;
+  const el=document.getElementById('ghost-delta');
+  if(Math.abs(deltaMs)<5000){ el.textContent='≈ Al ritmo'; el.style.color='var(--text)'; }
+  else if(deltaMs>0){ el.textContent=`▲ +${str}`; el.style.color='var(--g)'; }
+  else { el.textContent=`▼ −${str}`; el.style.color='var(--red)'; }
+  document.getElementById('ghost-km').textContent=`${(ghostDist/1000).toFixed(2)} km`;
+}
+
+function showGhostPath(){
+  if(!ghost.run||ghost.run.path.length<2) return;
+  if(ghost.pathLine) state.map.removeLayer(ghost.pathLine);
+  ghost.pathLine=L.polyline(ghost.run.path,{color:'#f59e0b',weight:4,opacity:.55,lineCap:'round',dashArray:'10,8'}).addTo(state.map);
+}
+
+function clearGhost(){
+  ghost.run=null; ghost.cumDist=null;
+  if(ghost.marker){ state.map.removeLayer(ghost.marker); ghost.marker=null; }
+  if(ghost.pathLine){ state.map.removeLayer(ghost.pathLine); ghost.pathLine=null; }
+  document.getElementById('ghost-stat-row').style.display='none';
+  document.getElementById('btn-ghost').className='ghost-btn';
+  document.getElementById('btn-ghost').textContent='👻 Cargar ruta fantasma';
+}
+
+function openGhostSheet(){
+  if(!state.runs.length){
+    showNotif('No hay carreras guardadas todavía'); return;
+  }
+  const list=document.getElementById('ghost-list');
+  let html='';
+  if(ghost.run) html+=`<button class="ghost-clear-btn" id="ghost-clear-btn">✕ Quitar fantasma</button>`;
+  html+=state.runs.map(r=>{
+    const isActive=ghost.run&&ghost.run.id===r.id;
+    if(r.path&&r.path.length<2) return '';
+    return `<div class="ghost-run-item ${isActive?'active-ghost':''}" data-gid="${r.id}">
+      <div class="ghost-run-meta">
+        <div class="ghost-run-date">${fmtDate(r.startTime)}</div>
+        <div class="ghost-run-stats">
+          <div class="ghost-run-stat">Dist <span>${(r.distance/1000).toFixed(2)} km</span></div>
+          <div class="ghost-run-stat">Tiempo <span>${fmtTime(r.duration)}</span></div>
+          <div class="ghost-run-stat">Ritmo <span>${fmtPace(r.duration,r.distance/1000)}</span></div>
+        </div>
+      </div>
+      <button class="ghost-select-btn ${isActive?'active-g':''}">${isActive?'Activo':'Usar'}</button>
+    </div>`;
+  }).join('');
+  list.innerHTML=html;
+  document.getElementById('ghost-backdrop').classList.add('show');
+  document.getElementById('ghost-sheet').classList.add('open');
+  list.querySelectorAll('.ghost-run-item').forEach(item=>{
+    item.addEventListener('click',()=>selectGhost(parseInt(item.dataset.gid)));
+  });
+  const clearBtn=document.getElementById('ghost-clear-btn');
+  if(clearBtn) clearBtn.addEventListener('click',()=>{ clearGhost(); closeGhostSheet(); });
+}
+
+function closeGhostSheet(){
+  document.getElementById('ghost-backdrop').classList.remove('show');
+  document.getElementById('ghost-sheet').classList.remove('open');
+}
+
+function selectGhost(id){
+  const run=state.runs.find(r=>r.id===id);
+  if(!run||!run.path||run.path.length<2){ showNotif('Esta carrera no tiene ruta GPS'); return; }
+  clearGhost();
+  if(prepareGhost(run)){
+    showGhostPath();
+    const btn=document.getElementById('btn-ghost');
+    btn.className='ghost-btn loaded';
+    btn.textContent=`👻 ${fmtDate(run.startTime).split('·')[0].trim()} · ${(run.distance/1000).toFixed(2)} km`;
+    document.getElementById('ghost-row-name').textContent=fmtDate(run.startTime).split('·')[0].trim();
+    // Fit map to ghost route
+    try{ state.map.fitBounds(ghost.pathLine.getBounds(),{padding:[40,40]}); }catch(e){}
+    showNotif('👻 Fantasma cargado — ¡a superarte!');
+  }
+  closeGhostSheet();
+}
+
+// ═══════════════════════════════════════════════════════
+// ELEVATION
+// ═══════════════════════════════════════════════════════
+function processElevation(alt){
+  if(alt==null||!state.activeRun||!isFinite(alt)) return;
+  const r=state.activeRun;
+  if(!r.elevations) r.elevations=[];
+  r.elevations.push(alt); if(r.elevations.length>60) r.elevations.shift();
+  r.currentElev=alt;
+  if(r.maxElev===undefined||alt>r.maxElev) r.maxElev=alt;
+  if(r.minElev===undefined||alt<r.minElev) r.minElev=alt;
+  if(r.elevations.length>=5){
+    const sm=r.elevations.slice(-5).reduce((a,b)=>a+b,0)/5;
+    if(r.lastSmEl!==undefined){
+      const delta=sm-r.lastSmEl;
+      if(delta>1.5){r.elevGain+=delta;r.lastSmEl=sm;}
+      else if(delta<-1.5){r.elevLoss+=-delta;r.lastSmEl=sm;}
+    } else r.lastSmEl=sm;
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// TRACKING
+// ═══════════════════════════════════════════════════════
+function startTracking(){
+  if(!navigator.geolocation){ showNotif('GPS no soportado'); return false; }
+  if(state.pathLine) state.map.removeLayer(state.pathLine);
+  const initialPath=(state.activeRun&&state.activeRun.path)||[];
+  state.pathLine=L.polyline(initialPath,{color:'#16a34a',weight:5,opacity:.9,lineCap:'round',lineJoin:'round'}).addTo(state.map);
+  state.followMode=true;
+  state.watchId=navigator.geolocation.watchPosition(pos=>{
+    const {latitude:lat,longitude:lon,altitude,accuracy}=pos.coords;
+    if(accuracy>100) return;
+    updateMarker(lat,lon);
+    processElevation(altitude);
+    if(state.activeRun){
+      const path=state.activeRun.path;
+      if(path.length>0){
+        const last=path[path.length-1];
+        const d=haversine(last[0],last[1],lat,lon);
+        if(d>3&&d<150){ state.activeRun.distance+=d; path.push([lat,lon]); state.pathLine.addLatLng([lat,lon]); }
+      } else { path.push([lat,lon]); state.pathLine.addLatLng([lat,lon]); }
+      renderRunStats();
+      maybeUpdateSurface(lat,lon);
+    }
+    if(state.followMode&&state.selectedTab==='run')
+      state.map.setView([lat,lon],Math.max(state.map.getZoom(),16),{animate:true});
+  },err=>{
+    const msgs={1:'Permiso GPS denegado',2:'GPS no disponible',3:'GPS tiempo agotado'};
+    showNotif(msgs[err.code]||'Error GPS');
+  },{enableHighAccuracy:true,maximumAge:1000,timeout:15000});
+  return true;
+}
+
+function stopTracking(){
+  if(state.watchId!==null){ navigator.geolocation.clearWatch(state.watchId); state.watchId=null; }
+}
+
+// ═══════════════════════════════════════════════════════
+// STEP COUNTER
+// ═══════════════════════════════════════════════════════
+let stepBuf=[], lastStep=0;
+async function startStepCounter(){
+  if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
+    try{ const r=await DeviceMotionEvent.requestPermission(); if(r!=='granted') return; }catch(e){ return; }
+  }
+  state.motionListener=e=>{
+    if(!state.activeRun) return;
+    const a=e.accelerationIncludingGravity;
+    if(!a||a.x===null) return;
+    const mag=Math.sqrt(a.x**2+a.y**2+a.z**2);
+    stepBuf.push(mag); if(stepBuf.length>12) stepBuf.shift();
+    if(stepBuf.length<6) return;
+    const avg=stepBuf.reduce((a,b)=>a+b,0)/stepBuf.length;
+    const now=Date.now();
+    if(mag>avg+2.8&&now-lastStep>280){ lastStep=now; state.activeRun.steps++; }
+  };
+  window.addEventListener('devicemotion',state.motionListener);
+}
+function stopStepCounter(){
+  if(state.motionListener){ window.removeEventListener('devicemotion',state.motionListener); state.motionListener=null; }
+  stepBuf=[]; lastStep=0;
+}
+
+// ═══════════════════════════════════════════════════════
+// WAKE LOCK
+// ═══════════════════════════════════════════════════════
+async function requestWakeLock(){
+  if(!('wakeLock' in navigator)){
+    document.getElementById('wake-warning').classList.add('show');
+    setTimeout(()=>document.getElementById('wake-warning').classList.remove('show'),5000);
+    return;
+  }
+  try{
+    state.wakeLock=await navigator.wakeLock.request('screen');
+    state.wakeLock.addEventListener('release',()=>{state.wakeLock=null;});
+  }catch(e){
+    document.getElementById('wake-warning').classList.add('show');
+    setTimeout(()=>document.getElementById('wake-warning').classList.remove('show'),5000);
+  }
+}
+async function releaseWakeLock(){
+  if(state.wakeLock){ try{await state.wakeLock.release();}catch(e){} state.wakeLock=null; }
+}
+
+document.addEventListener('visibilitychange',async()=>{
+  if(state.activeRun&&document.visibilityState==='visible'&&!state.wakeLock){
+    await requestWakeLock();
+    showNotif('Tracking activo · pantalla protegida');
+  }
+});
+
+// ═══════════════════════════════════════════════════════
+// RUN CONTROL
+// ═══════════════════════════════════════════════════════
+async function startRun(restored=null){
+  if(!navigator.geolocation){ showNotif('GPS no soportado'); return; }
+  state.activeRun=restored||{
+    id:Date.now(),startTime:Date.now(),path:[],distance:0,steps:0,
+    elevGain:0,elevLoss:0,currentElev:null,maxElev:undefined,minElev:undefined,
+    elevations:[],surfaceTimes:{},curSurface:null,lastSurfaceTs:Date.now()
+  };
+  if(!state.activeRun.surfaceTimes) state.activeRun.surfaceTimes={};
+  if(state.activeRun.elevGain===undefined) state.activeRun.elevGain=0;
+  if(state.activeRun.elevLoss===undefined) state.activeRun.elevLoss=0;
+  state.activeRun.lastSurfaceTs=Date.now();
+
+  startTracking(); startStepCounter(); await requestWakeLock();
+
+  state.timerInterval=setInterval(()=>{
+    const elapsed=Date.now()-state.activeRun.startTime;
+    renderRunStats();
+    renderSurfaceUI();
+    if(ghost.run){ updateGhostOnMap(elapsed); renderGhostDelta(elapsed); }
+  },1000);
+
+  state.saveInterval=setInterval(()=>{ flushSurfaceTime(); saveActive(); },8000);
+  document.getElementById('btn-start').style.display='none';
+  document.getElementById('btn-stop').style.display='block';
+  document.getElementById('run-status').classList.add('live');
+  document.getElementById('run-status-text').textContent='Grabando';
+  await saveActive();
+  if(!restored) showNotif('Carrera iniciada · GPS activo');
+}
+
+async function stopRun(){
+  if(!state.activeRun) return;
+  flushSurfaceTime();
+  const run=state.activeRun; run.duration=Date.now()-run.startTime;
+  clearInterval(state.timerInterval); clearInterval(state.saveInterval);
+  stopTracking(); stopStepCounter(); await releaseWakeLock(); await clearActive();
+  if(run.distance>10||run.duration>30000){
+    state.runs.unshift(run); await saveRuns(); await saveSurfaceCache();
+    showNotif(`✓ Guardado: ${(run.distance/1000).toFixed(2)} km`);
+  } else showNotif('Carrera muy corta · no guardada');
+  state.activeRun=null;
+  document.getElementById('btn-start').style.display='block';
+  document.getElementById('btn-stop').style.display='none';
+  document.getElementById('run-status').classList.remove('live');
+  document.getElementById('run-status-text').textContent='Listo';
+  // Clear ghost markers but keep ghost selection
+  if(ghost.marker){ state.map.removeLayer(ghost.marker); ghost.marker=null; }
+  renderRunStats(); renderSurfaceUI();
+  document.getElementById('ghost-stat-row').style.display='none';
+  renderHistory(); renderAnalysis();
+}
+
+function renderRunStats(){
+  const r=state.activeRun;
+  if(!r){
+    document.getElementById('stat-time').textContent='00:00';
+    document.getElementById('stat-km').textContent='0.00';
+    document.getElementById('stat-steps').textContent='0';
+    document.getElementById('stat-eup').innerHTML='0<span class="stat-unit">m</span>';
+    document.getElementById('stat-edown').innerHTML='0<span class="stat-unit">m</span>';
+    document.getElementById('stat-alt').innerHTML='—<span class="stat-unit">m</span>';
+    return;
+  }
+  document.getElementById('stat-time').textContent=fmtTime(Date.now()-r.startTime);
+  document.getElementById('stat-km').textContent=(r.distance/1000).toFixed(2);
+  document.getElementById('stat-steps').textContent=r.steps.toLocaleString();
+  document.getElementById('stat-eup').innerHTML=`${Math.round(r.elevGain||0)}<span class="stat-unit">m</span>`;
+  document.getElementById('stat-edown').innerHTML=`${Math.round(r.elevLoss||0)}<span class="stat-unit">m</span>`;
+  document.getElementById('stat-alt').innerHTML=(r.currentElev!=null&&isFinite(r.currentElev))
+    ?`${Math.round(r.currentElev)}<span class="stat-unit">m</span>`
+    :`—<span class="stat-unit">m</span>`;
+}
+
+// ═══════════════════════════════════════════════════════
+// HISTORY
+// ═══════════════════════════════════════════════════════
+function renderHistory(){
+  const list=document.getElementById('history-list');
+  const sub=document.getElementById('history-sub');
+  if(!state.runs.length){
+    list.innerHTML=`<div class="empty-state"><div class="ico">🏃</div>Aún no hay carreras<small>Inicia tu primera carrera</small></div>`;
+    sub.textContent='0 carreras registradas'; return;
+  }
+  sub.textContent=`${state.runs.length} carrera${state.runs.length>1?'s':''} registrada${state.runs.length>1?'s':''}`;
+  list.innerHTML=state.runs.map(r=>`
+    <div class="run-card" data-id="${r.id}">
+      <div class="run-card-date">${fmtDate(r.startTime)}</div>
+      <div class="run-card-stats">
+        <div class="stat"><div class="stat-label">KM</div><div class="stat-value sm">${(r.distance/1000).toFixed(2)}</div></div>
+        <div class="stat"><div class="stat-label">Tiempo</div><div class="stat-value xs">${fmtTime(r.duration)}</div></div>
+        <div class="stat"><div class="stat-label">Ritmo</div><div class="stat-value xs">${fmtPace(r.duration,r.distance/1000)}</div></div>
+        <div class="stat"><div class="stat-label">D+</div><div class="stat-value xs">${Math.round(r.elevGain||0)}<span class="stat-unit">m</span></div></div>
+      </div>
+    </div>`).join('');
+  list.querySelectorAll('.run-card').forEach(c=>c.addEventListener('click',()=>showRunDetail(parseInt(c.dataset.id))));
+}
+
+function renderSurfaceBreakdown(r){
+  const times=r.surfaceTimes||{};
+  const total=Object.values(times).reduce((a,b)=>a+b,0);
+  if(!total) return '<p style="font-size:12px;color:var(--soft)">Sin datos de superficie</p>';
+  const entries=Object.entries(times).filter(([_,v])=>v>0).sort((a,b)=>b[1]-a[1]);
+  return `<div class="surface-bar" style="height:8px;margin-bottom:10px">
+    ${entries.map(([k,v])=>`<div class="surface-segment" style="width:${(v/total*100).toFixed(1)}%;background:${SURF[k]?.color||'#9ca3af'}"></div>`).join('')}
+  </div>
+  <div class="surface-legend" style="font-size:11px">
+    ${entries.map(([k,v])=>`<span><i style="background:${SURF[k]?.color||'#9ca3af'}"></i>${SURF[k]?.label||k} ${Math.round(v/total*100)}%</span>`).join('')}
+  </div>`;
+}
+
+function showRunDetail(id){
+  const r=state.runs.find(x=>x.id===id);
+  if(!r) return;
+  state.detailMapId++;
+  const mid=`dm-${state.detailMapId}`;
+  document.getElementById('modal-content').innerHTML=`
+    <h3>${fmtDate(r.startTime)}</h3>
+    <div id="${mid}" class="modal-detail-map"></div>
+    <div class="detail-stats">
+      <div class="detail-stat"><div class="stat-label">Distancia</div><div class="stat-value sm">${(r.distance/1000).toFixed(2)} km</div></div>
+      <div class="detail-stat"><div class="stat-label">Tiempo</div><div class="stat-value sm">${fmtTime(r.duration)}</div></div>
+      <div class="detail-stat"><div class="stat-label">Ritmo /km</div><div class="stat-value sm">${fmtPace(r.duration,r.distance/1000)}</div></div>
+      <div class="detail-stat"><div class="stat-label">Pasos</div><div class="stat-value sm">${r.steps.toLocaleString()}</div></div>
+      <div class="detail-stat"><div class="stat-label">D+ Subida</div><div class="stat-value sm">${Math.round(r.elevGain||0)}<span class="stat-unit">m</span></div></div>
+      <div class="detail-stat"><div class="stat-label">D− Bajada</div><div class="stat-value sm">${Math.round(r.elevLoss||0)}<span class="stat-unit">m</span></div></div>
+      <div class="detail-stat"><div class="stat-label">Calorías est.</div><div class="stat-value sm">${Math.round((r.distance/1000)*state.userWeight*0.9)}<span class="stat-unit">kcal</span></div></div>
+      <div class="detail-stat"><div class="stat-label">Pasos/km</div><div class="stat-value sm">${r.distance>100?Math.round(r.steps/(r.distance/1000)):'—'}</div></div>
+    </div>
+    <div class="detail-surface-section"><div class="stat-label" style="margin-bottom:8px">Superficie</div>${renderSurfaceBreakdown(r)}</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn-small danger" id="btn-delete">Eliminar</button>
+      <button class="btn-small" id="btn-use-ghost">👻 Usar como fantasma</button>
+      <button class="btn-small primary" id="btn-close">Cerrar</button>
+    </div>`;
+  document.getElementById('modal-bg').classList.add('show');
+  setTimeout(()=>{
+    if(state.detailMap){ try{state.detailMap.remove();}catch(e){} state.detailMap=null; }
+    if(r.path&&r.path.length>0){
+      state.detailMap=L.map(mid,{zoomControl:false,attributionControl:false}).setView(r.path[0],15);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd'}).addTo(state.detailMap);
+      const line=L.polyline(r.path,{color:'#16a34a',weight:4,lineCap:'round'}).addTo(state.detailMap);
+      L.circleMarker(r.path[0],{radius:7,fillColor:'#16a34a',fillOpacity:1,color:'#fff',weight:2}).addTo(state.detailMap);
+      L.circleMarker(r.path[r.path.length-1],{radius:7,fillColor:'#dc2626',fillOpacity:1,color:'#fff',weight:2}).addTo(state.detailMap);
+      try{state.detailMap.fitBounds(line.getBounds(),{padding:[20,20]});}catch(e){}
+    } else {
+      const el=document.getElementById(mid);
+      if(el) el.innerHTML='<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--soft);font-size:12px">Sin datos de ruta GPS</div>';
+    }
+  },80);
+  document.getElementById('btn-close').onclick=closeModal;
+  document.getElementById('btn-use-ghost').onclick=()=>{ closeModal(); selectGhost(id); switchTab('run'); };
+  document.getElementById('btn-delete').onclick=async()=>{
+    if(confirm('¿Eliminar esta carrera?')){
+      state.runs=state.runs.filter(x=>x.id!==id);
+      await saveRuns(); closeModal(); renderHistory(); renderAnalysis(); showNotif('Carrera eliminada');
+    }
+  };
+}
+
+function closeModal(){
+  document.getElementById('modal-bg').classList.remove('show');
+  if(state.detailMap){ try{state.detailMap.remove();}catch(e){} state.detailMap=null; }
+}
+
+// ═══════════════════════════════════════════════════════
+// ANALYSIS (ENHANCED)
+// ═══════════════════════════════════════════════════════
+function renderAnalysis(){
+  const c=document.getElementById('analysis-content');
+  if(!state.runs.length){
+    c.innerHTML=`<div class="empty-state"><div class="ico">📊</div>Sin datos para analizar<small>Completa al menos una carrera</small></div>`;
+    return;
+  }
+
+  const totalKm=state.runs.reduce((a,r)=>a+r.distance/1000,0);
+  const totalTime=state.runs.reduce((a,r)=>a+r.duration,0);
+  const totalSteps=state.runs.reduce((a,r)=>a+r.steps,0);
+  const totalElev=state.runs.reduce((a,r)=>a+(r.elevGain||0),0);
+  const totalCal=Math.round(totalKm*state.userWeight*0.9);
+  const streak=getCurrentStreak();
+  const avgKm=totalKm/state.runs.length;
+  const avgPace=fmtPace(totalTime,totalKm);
+  const avgD=Math.round(totalElev/state.runs.length);
+  const stepsPerKm=totalKm>0?Math.round(totalSteps/totalKm):0;
+  const bestPaceRun=state.runs.filter(r=>r.distance>100).reduce((b,r)=>{
+    const p=r.duration/(r.distance/1000);
+    return(!b||p<b.p)?{p,r}:b;
+  },null);
+  const longestKm=state.runs.reduce((b,r)=>r.distance>(b?.distance||0)?r:b,null);
+  const mostElev=state.runs.reduce((b,r)=>(r.elevGain||0)>(b?.elevGain||0)?r:b,null);
+  const mostSteps=state.runs.reduce((b,r)=>r.steps>(b?.steps||0)?r:b,null);
+  const longestTime=state.runs.reduce((b,r)=>r.duration>(b?.duration||0)?r:b,null);
+  const weeks=getLast8Weeks();
+  const bestWeek=Math.max(...weeks.map(w=>w.km),0);
+
+  // Aggregate surfaces
+  const allSurf={};
+  state.runs.forEach(r=>{ if(r.surfaceTimes) Object.entries(r.surfaceTimes).forEach(([k,v])=>{allSurf[k]=(allSurf[k]||0)+v;}); });
+  const totalSurfTime=Object.values(allSurf).reduce((a,b)=>a+b,0);
+
+  let surfHTML='';
+  if(totalSurfTime>0){
+    const entries=Object.entries(allSurf).filter(([_,v])=>v>0).sort((a,b)=>b[1]-a[1]);
+    surfHTML=`<div class="section-title">SUPERFICIES</div>
+      <div class="section-sub">Tiempo acumulado por tipo de terreno</div>
+      <div class="chart" style="padding:14px">
+        <div class="surface-bar" style="height:12px;margin-bottom:14px;border-radius:6px">
+          ${entries.map(([k,v])=>`<div class="surface-segment" style="width:${(v/totalSurfTime*100).toFixed(1)}%;background:${SURF[k]?.color}"></div>`).join('')}
+        </div>
+        <div class="surface-legend">
+          ${entries.map(([k,v])=>`<span><i style="background:${SURF[k]?.color}"></i>${SURF[k]?.label} ${Math.round(v/totalSurfTime*100)}%</span>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  c.innerHTML=`
+    <!-- STREAK -->
+    ${streak>=2?`<div class="streak-banner">
+      <div class="streak-num">${streak}</div>
+      <div class="streak-text">
+        <h4>Días de racha 🔥</h4>
+        <p>Llevas ${streak} días seguidos corriendo.<br>¡Sigue así!</p>
+      </div>
+    </div>`:''}
+
+    <!-- SUMMARY -->
+    <div class="summary-grid">
+      <div class="summary-card"><div class="summary-value">${totalKm.toFixed(1)}</div><div class="summary-label">KM Totales</div></div>
+      <div class="summary-card"><div class="summary-value">${state.runs.length}</div><div class="summary-label">Carreras</div></div>
+      <div class="summary-card"><div class="summary-value" style="font-size:26px">${fmtTime(totalTime)}</div><div class="summary-label">Tiempo total</div></div>
+      <div class="summary-card"><div class="summary-value" style="font-size:26px">${avgPace}</div><div class="summary-label">Ritmo medio /km</div></div>
+      <div class="summary-card"><div class="summary-value">${Math.round(totalElev)}<span style="font-size:18px">m</span></div><div class="summary-label">D+ total</div></div>
+      <div class="summary-card"><div class="summary-value" style="font-size:22px">${totalCal.toLocaleString()}</div><div class="summary-label">Kcal quemadas</div></div>
+    </div>
+
+    <!-- RECORDS -->
+    <div class="section-title">RECORDS PERSONALES</div>
+    <div class="pr-grid">
+      <div class="pr-card"><div class="pr-icon">📏</div><div class="pr-value">${longestKm?(longestKm.distance/1000).toFixed(2):'—'} km</div><div class="pr-label">Más larga</div></div>
+      <div class="pr-card"><div class="pr-icon">⚡</div><div class="pr-value">${bestPaceRun?fmtPace(bestPaceRun.r.duration,bestPaceRun.r.distance/1000):'—'}</div><div class="pr-label">Mejor ritmo</div></div>
+      <div class="pr-card"><div class="pr-icon">⛰️</div><div class="pr-value">${mostElev?Math.round(mostElev.elevGain||0):'—'} m</div><div class="pr-label">Mayor D+</div></div>
+      <div class="pr-card"><div class="pr-icon">👣</div><div class="pr-value">${mostSteps?mostSteps.steps.toLocaleString():'—'}</div><div class="pr-label">Más pasos</div></div>
+      <div class="pr-card"><div class="pr-icon">⏱️</div><div class="pr-value">${longestTime?fmtTime(longestTime.duration):'—'}</div><div class="pr-label">Más tiempo</div></div>
+      <div class="pr-card"><div class="pr-icon">📅</div><div class="pr-value">${bestWeek.toFixed(1)} km</div><div class="pr-label">Mejor semana</div></div>
+    </div>
+
+    <!-- EXTRA METRICS -->
+    <div class="section-title">MÉTRICAS DETALLADAS</div>
+    <div class="metrics-grid">
+      <div class="metric-card"><div class="metric-value">${avgKm.toFixed(2)}<div class="metric-unit">km</div></div><div class="metric-label">Distancia media</div></div>
+      <div class="metric-card"><div class="metric-value">${avgD}<div class="metric-unit">m</div></div><div class="metric-label">D+ medio</div></div>
+      <div class="metric-card"><div class="metric-value">${stepsPerKm.toLocaleString()}<div class="metric-unit">pasos</div></div><div class="metric-label">Pasos por km</div></div>
+      <div class="metric-card"><div class="metric-value">${Math.round(totalCal/state.runs.length)}<div class="metric-unit">kcal</div></div><div class="metric-label">Kcal por carrera</div></div>
+      <div class="metric-card"><div class="metric-value">${streak}<div class="metric-unit">días</div></div><div class="metric-label">Racha actual</div></div>
+      <div class="metric-card"><div class="metric-value">${fmtTime(Math.round(totalTime/state.runs.length))}<div class="metric-unit"></div></div><div class="metric-label">Tiempo medio</div></div>
+    </div>
+
+    <!-- WEEKLY CHART -->
+    <div class="section-title">KILÓMETROS SEMANALES</div>
+    <div class="section-sub">Últimas 8 semanas · barra oscura = semana actual</div>
+    <div class="chart" id="chart-weekly"></div>
+
+    <!-- LINE CHARTS -->
+    <div class="section-title">DISTANCIA POR CARRERA</div>
+    <div class="chart" id="chart-dist"></div>
+
+    <div class="section-title">RITMO POR CARRERA</div>
+    <div class="section-sub">Min/km — menor es mejor</div>
+    <div class="chart" id="chart-pace"></div>
+
+    <div class="section-title">DESNIVEL POR CARRERA</div>
+    <div class="section-sub">Metros de subida (D+)</div>
+    <div class="chart" id="chart-elev"></div>
+
+    <div class="section-title">PASOS POR CARRERA</div>
+    <div class="chart" id="chart-steps"></div>
+
+    <!-- SURFACES -->
+    ${surfHTML}
+
+    <!-- SETTINGS -->
+    <div class="section-title">CONFIGURACIÓN</div>
+    <div class="settings-card">
+      <div class="settings-row">
+        <div><div class="settings-label">Tu peso</div><div class="settings-sub">Para el cálculo de calorías</div></div>
+        <input class="settings-input" type="number" id="weight-input" min="30" max="250" value="${state.userWeight}"> kg
+      </div>
+    </div>
+
+    <!-- COMPARE -->
+    ${state.runs.length>=2?`
+      <div class="section-title">COMPARAR CARRERAS</div>
+      <div class="section-sub">Selecciona dos carreras para compararlas</div>
+      <div id="compare-section"></div>
+      <div id="compare-result"></div>
+    `:''}
+  `;
+
+  // Draw charts
+  const ordered=state.runs.slice().reverse();
+  drawLineChart('chart-dist', ordered.map(r=>r.distance/1000), 'km');
+  drawLineChart('chart-pace', ordered.map(r=>{
+    const km=r.distance/1000; return km<0.01?0:(r.duration/1000/60)/km;
+  }), 'min/km', true);
+  drawLineChart('chart-elev', ordered.map(r=>r.elevGain||0), 'm');
+  drawLineChart('chart-steps', ordered.map(r=>r.steps), 'pasos');
+  drawWeeklyBars('chart-weekly', weeks);
+
+  // Weight input listener
+  const wi=document.getElementById('weight-input');
+  if(wi) wi.addEventListener('change',async()=>{
+    const w=parseFloat(wi.value)||70;
+    state.userWeight=Math.max(30,Math.min(250,w));
+    await saveWeight(state.userWeight);
+    renderAnalysis();
+  });
+
+  if(state.runs.length>=2){ selectedCompare=[]; renderCompareSection(); }
+}
+
+function drawLineChart(id, values, unit='', lowerBetter=false){
+  const el=document.getElementById(id);
+  if(!el||!values.length) return;
+  const W=400,H=160,PX=36,PY=28;
+  const valid=values.filter(v=>isFinite(v)&&v>=0);
+  if(!valid.length||Math.max(...valid)===0){
+    el.innerHTML=`<div style="text-align:center;color:var(--soft);padding:40px;font-size:12px">Sin datos suficientes</div>`;
+    return;
+  }
+  const max=Math.max(...valid), min=Math.min(...valid);
+  const rng=max-min||max*.5||1;
+  const yMin=Math.max(0,min-rng*.15), yMax=max+rng*.15, yRng=yMax-yMin;
+  const pts=values.map((v,i)=>{
+    const x=PX+(i/Math.max(values.length-1,1))*(W-PX*2);
+    const y=H-PY-((Math.max(v,yMin)-yMin)/yRng)*(H-PY-PY*.5);
+    return [x,y];
+  });
+  const lp=pts.map((p,i)=>`${i===0?'M':'L'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+  const ap=lp+` L ${pts[pts.length-1][0].toFixed(1)} ${H-PY} L ${pts[0][0].toFixed(1)} ${H-PY} Z`;
+  // Best/worst markers
+  const bestIdx=lowerBetter?valid.indexOf(Math.min(...valid)):valid.indexOf(Math.max(...valid));
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <defs><linearGradient id="grad-${id}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#16a34a" stop-opacity=".3"/>
+      <stop offset="100%" stop-color="#16a34a" stop-opacity="0"/>
+    </linearGradient></defs>
+    <line x1="${PX}" y1="${H-PY}" x2="${W-PX}" y2="${H-PY}" stroke="#e5e5e0" stroke-width="1"/>
+    <text x="${PX-4}" y="${PY*.6}" fill="#94948f" font-size="9" text-anchor="end" font-family="JetBrains Mono">${yMax.toFixed(1)}</text>
+    <text x="${PX-4}" y="${H-PY+3}" fill="#94948f" font-size="9" text-anchor="end" font-family="JetBrains Mono">${yMin.toFixed(1)}</text>
+    <path d="${ap}" fill="url(#grad-${id})"/>
+    <path d="${lp}" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    ${pts.map((p,i)=>{
+      const isBest=i===bestIdx;
+      return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${isBest?5:3.5}" fill="${isBest?'#15803d':'#16a34a'}" stroke="#fff" stroke-width="${isBest?2.5:1.5}"/>`;
+    }).join('')}
+  </svg>`;
+}
+
+function drawWeeklyBars(id, weeks){
+  const el=document.getElementById(id);
+  if(!el) return;
+  const W=400,H=180,PX=8,PT=20,PB=36;
+  const cW=W-PX*2, cH=H-PT-PB;
+  const n=weeks.length, gap=cW/n;
+  const barW=Math.max(1,Math.floor(gap)-8);
+  const maxKm=Math.max(...weeks.map(w=>w.km),1);
+  const bars=weeks.map((w,i)=>{
+    const bH=Math.max(w.km>0?3:0,(w.km/maxKm)*cH);
+    const x=PX+i*gap+(gap-barW)/2;
+    const y=PT+cH-bH;
+    const fill=w.km===0?'#f4f4ee':(w.isCur?'#16a34a':'#86efac');
+    const textColor=w.isCur?'#15803d':'#4ade80';
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${Math.max(1,bH).toFixed(1)}" rx="3" fill="${fill}"/>
+      ${w.km>0?`<text x="${(x+barW/2).toFixed(1)}" y="${(y-4).toFixed(1)}" fill="${textColor}" font-size="9" text-anchor="middle" font-family="JetBrains Mono" font-weight="700">${w.km.toFixed(1)}</text>`:''}
+      <text x="${(x+barW/2).toFixed(1)}" y="${(PT+cH+14).toFixed(1)}" fill="${w.isCur?'#0a0a0a':'#94948f'}" font-size="9" text-anchor="middle" font-family="DM Sans" font-weight="${w.isCur?700:400}">${w.label}</text>
+      ${w.runs>0?`<text x="${(x+barW/2).toFixed(1)}" y="${(PT+cH+26).toFixed(1)}" fill="#9ca3af" font-size="8" text-anchor="middle" font-family="DM Sans">${w.runs}×</text>`:''}`;
+  }).join('');
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}">
+    <line x1="${PX}" y1="${PT+cH}" x2="${W-PX}" y2="${PT+cH}" stroke="#e5e5e0" stroke-width="1"/>
+    ${bars}
+  </svg>`;
+}
+
+// ═══════════════════════════════════════════════════════
+// COMPARE
+// ═══════════════════════════════════════════════════════
+let selectedCompare=[];
+function renderCompareSection(){
+  const sec=document.getElementById('compare-section');
+  if(!sec) return;
+  sec.innerHTML=state.runs.map(r=>`
+    <div class="run-card ${selectedCompare.includes(r.id)?'selected':''}" data-cmp="${r.id}">
+      <div class="run-card-date">${fmtDate(r.startTime)} ${selectedCompare.includes(r.id)?'✓':''}</div>
+      <div class="run-card-stats">
+        <div class="stat"><div class="stat-label">KM</div><div class="stat-value sm">${(r.distance/1000).toFixed(2)}</div></div>
+        <div class="stat"><div class="stat-label">Tiempo</div><div class="stat-value xs">${fmtTime(r.duration)}</div></div>
+        <div class="stat"><div class="stat-label">Ritmo</div><div class="stat-value xs">${fmtPace(r.duration,r.distance/1000)}</div></div>
+        <div class="stat"><div class="stat-label">D+</div><div class="stat-value xs">${Math.round(r.elevGain||0)}m</div></div>
+      </div>
+    </div>`).join('');
+  sec.querySelectorAll('.run-card').forEach(card=>{
+    card.addEventListener('click',()=>{
+      const id=parseInt(card.dataset.cmp);
+      const idx=selectedCompare.indexOf(id);
+      if(idx>=0) selectedCompare.splice(idx,1);
+      else{ if(selectedCompare.length>=2) selectedCompare.shift(); selectedCompare.push(id); }
+      renderCompareSection(); renderCompareResult();
+    });
+  });
+}
+
+function renderCompareResult(){
+  const c=document.getElementById('compare-result');
+  if(!c) return;
+  if(selectedCompare.length!==2){ c.innerHTML=''; return; }
+  const a=state.runs.find(r=>r.id===selectedCompare[0]);
+  const b=state.runs.find(r=>r.id===selectedCompare[1]);
+  if(!a||!b) return;
+  const cmp=(v1,v2,lo=false)=>{ if(v1===v2) return['','']; const ab=lo?v1<v2:v1>v2; return ab?['win','loss']:['loss','win']; };
+  const pA=a.distance>0?a.duration/a.distance:Infinity;
+  const pB=b.distance>0?b.duration/b.distance:Infinity;
+  const [d1,d2]=cmp(a.distance,b.distance);
+  const [t1,t2]=cmp(a.duration,b.duration,true);
+  const [p1,p2]=cmp(pA,pB,true);
+  const [e1,e2]=cmp(a.elevGain||0,b.elevGain||0);
+  const [s1,s2]=cmp(a.steps,b.steps);
+  const calA=Math.round((a.distance/1000)*state.userWeight*0.9);
+  const calB=Math.round((b.distance/1000)*state.userWeight*0.9);
+  const [c1,c2]=cmp(calA,calB);
+  c.innerHTML=`<div class="compare-result">
+    <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--dim);letter-spacing:.15em;text-transform:uppercase;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line);font-weight:600">
+      <span style="color:var(--g)">A · ${fmtDate(a.startTime).split('·')[0]}</span><span>VS</span>
+      <span style="color:var(--g)">B · ${fmtDate(b.startTime).split('·')[0]}</span>
+    </div>
+    <div class="compare-row"><div class="compare-val ${d1}">${(a.distance/1000).toFixed(2)} km</div><div class="compare-label">Distancia</div><div class="compare-val ${d2}">${(b.distance/1000).toFixed(2)} km</div></div>
+    <div class="compare-row"><div class="compare-val ${t1}">${fmtTime(a.duration)}</div><div class="compare-label">Tiempo</div><div class="compare-val ${t2}">${fmtTime(b.duration)}</div></div>
+    <div class="compare-row"><div class="compare-val ${p1}">${fmtPace(a.duration,a.distance/1000)}</div><div class="compare-label">Ritmo /km</div><div class="compare-val ${p2}">${fmtPace(b.duration,b.distance/1000)}</div></div>
+    <div class="compare-row"><div class="compare-val ${e1}">${Math.round(a.elevGain||0)} m</div><div class="compare-label">Desnivel D+</div><div class="compare-val ${e2}">${Math.round(b.elevGain||0)} m</div></div>
+    <div class="compare-row"><div class="compare-val ${s1}">${a.steps.toLocaleString()}</div><div class="compare-label">Pasos</div><div class="compare-val ${s2}">${b.steps.toLocaleString()}</div></div>
+    <div class="compare-row"><div class="compare-val ${c1}">${calA.toLocaleString()} kcal</div><div class="compare-label">Calorías</div><div class="compare-val ${c2}">${calB.toLocaleString()} kcal</div></div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════════════════════
+function switchTab(tab){
+  state.selectedTab=tab;
+  document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+tab).classList.add('active');
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  if(tab==='run') setTimeout(()=>state.map?.invalidateSize(),100);
+  if(tab==='history') renderHistory();
+  if(tab==='analysis'){ selectedCompare=[]; renderAnalysis(); }
+}
+
+// ═══════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════
+async function init(){
+  initMap();
+  await loadRuns();
+  await loadSurfaceCache();
+  await loadWeight();
+  renderHistory(); renderAnalysis(); renderRunStats(); renderSurfaceUI();
+
+  // Check restored run
+  const active=await loadActive();
+  if(active&&active._savedAt){
+    const age=Math.round((Date.now()-active._savedAt)/60000);
+    document.getElementById('resume-text').innerHTML=`Hace ${age} min se interrumpió una carrera de <b>${(active.distance/1000).toFixed(2)} km</b>. ¿Recuperarla?`;
+    document.getElementById('resume-prompt').classList.add('show');
+    document.getElementById('btn-discard').onclick=async()=>{ await clearActive(); document.getElementById('resume-prompt').classList.remove('show'); };
+    document.getElementById('btn-resume').onclick=async()=>{
+      document.getElementById('resume-prompt').classList.remove('show');
+      const el=active._savedAt-active.startTime; active.startTime=Date.now()-el; delete active._savedAt;
+      await startRun(active);
+      if(active.path?.length>0){ const l=active.path[active.path.length-1]; state.map.setView(l,16); updateMarker(l[0],l[1]); }
+    };
+  }
+
+  // Initial GPS
+  if(navigator.geolocation){
+    navigator.geolocation.getCurrentPosition(pos=>{
+      if(!state.activeRun) state.map.setView([pos.coords.latitude,pos.coords.longitude],16);
+      updateMarker(pos.coords.latitude,pos.coords.longitude);
+    },()=>{},{enableHighAccuracy:true,timeout:10000});
+  }
+
+  // Tab buttons
+  document.querySelectorAll('.tab-btn').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
+  document.getElementById('btn-start').addEventListener('click',()=>startRun());
+  document.getElementById('btn-stop').addEventListener('click',()=>{ if(confirm('¿Detener y guardar la carrera?')) stopRun(); });
+  document.getElementById('btn-recenter').addEventListener('click',()=>{
+    state.followMode=true;
+    if(state.marker) state.map.setView(state.marker.getLatLng(),17,{animate:true});
+  });
+  document.getElementById('btn-ghost').addEventListener('click',openGhostSheet);
+  document.getElementById('ghost-backdrop').addEventListener('click',closeGhostSheet);
+  document.getElementById('modal-bg').addEventListener('click',e=>{ if(e.target.id==='modal-bg') closeModal(); });
+  window.addEventListener('beforeunload',()=>{ if(state.activeRun){ flushSurfaceTime(); saveActive(); } });
+}
+
+window.addEventListener('load',init);
+</script>
+</body>
+</html>

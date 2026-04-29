@@ -1,0 +1,1 @@
+-keepclassmembers class com.runtrack.app.MainActivity$Bridge { public *; }
